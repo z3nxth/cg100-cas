@@ -213,6 +213,47 @@ def _depth_check():
         sys.setprofile(None)
     check('cas recursion under 40 frames', worst[0] - base < 40, worst[0] - base)
 
+def plot_engine():
+    # implicit graphing: relations in x and y by marching squares, and the Graph parser
+    import casui
+    def pieces(text):
+        got = casui._graph_read(text)
+        st = plot._ewin(-16.0, 16.0)
+        plot._IC[0] = None
+        return plot._isamp(got[1], st)
+    def worst(pts, fn):
+        w = 0.0
+        for p in pts:
+            if p is not None:
+                e = fn(p[0], p[1])
+                w = e if e > w else w
+        return w
+    c = pieces('x^2+y^2=9')[0]
+    check('implicit circle has points', len(c) > 20, len(c))
+    check('implicit circle radius', worst(c, lambda x, y: abs((x * x + y * y) ** 0.5 - 3.0)) < 0.05)
+    check('implicit circle is one closed piece', None not in c and c[0] == c[len(c) - 1])
+    h = pieces('xy=1')[0]
+    check('implicit hyperbola has two branches', h.count(None) == 1, h.count(None))
+    check('implicit hyperbola on xy=1', worst(h, lambda x, y: abs(x * y - 1.0)) < 0.1)
+    v = pieces('x=2')[0]
+    check('implicit vertical line', len(v) > 10 and worst(v, lambda x, y: abs(x - 2.0)) < 1e-9)
+    a = pieces('xy=0')[0]
+    check('implicit saddle: both axes', worst(a, lambda x, y: min(abs(x), abs(y))) < 1e-9
+          and len(a) > 20)
+    two = pieces('x^2+y^2=9, y=x')
+    check('implicit two curves', len(two) == 2 and len(two[0]) > 20 and len(two[1]) > 10)
+    check('implicit empty window', pieces('x^2+y^2=-1')[0] == [])
+    check('graph: y = g(x)', casui._graph_read('y=x^2')[0] == 'y')
+    check('graph: reversed y', casui._graph_read('x^2=y')[0] == 'y')
+    check('graph: bare g(x)', casui._graph_read('sin(x)')[0] == 'y')
+    check('graph: relation', casui._graph_read('x^2+y^2=9')[0] == 'implicit')
+    check('graph: y on both sides', casui._graph_read('y=x+y^2')[0] == 'implicit')
+    check('graph: several', len(casui._graph_read('x^2+y^2=9, y=x')[1]) == 2)
+    check('graph: unknown letter', str(casui._graph_read('a+y=x')).startswith('unknown'))
+    check('graph: unreadable', casui._graph_read('x^') == 'cannot read that')
+    check('has_var', plot.has_var(caslex.parse('sin(y)+x'), 'y') and
+          not plot.has_var(caslex.parse('sin(x)+2'), 'y'))
+
 if __name__ == '__main__':
     only = [a for a in sys.argv[1:] if a != '--pending']
     if '--pending' in sys.argv:
@@ -227,6 +268,7 @@ if __name__ == '__main__':
         sys.exit(0)
     engine()
     cas_engine()
+    plot_engine()
     for mname in (only or MODULES):
         module_cases(mname)
     for f in FAILS:

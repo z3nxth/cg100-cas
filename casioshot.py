@@ -241,6 +241,8 @@ def _scenes():
         ("notes-detail", lambda: (casui._SEL.clear(), press(34, 25, 24, 34, 34, 24, 34, 34),
                                   casui.notes_section())),
         ("plot-cubic", lambda: plot.run([caslex.parse('x^3-3x')], -4, 4, 'y', 'y = x^3-3x')),
+        ("plot-circle", lambda: plot.run([caslex.parse('(x-3)^2+(y+2)^2-16')], -16.0, 16.0,
+                                        'implicit', '(x-3)^2+(y+2)^2=16')),
     ]
 
 

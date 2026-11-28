@@ -33,7 +33,7 @@ txt = '''# Maths Toolkit for the Casio fx-CG100 (AQA 7357 + MEI H645)
 
 A calculator app in stock MicroPython 1.9.4 using the built-in `casioplot`.
 An expression calculator with complex numbers, a CAS (simplify, expand,
-factorise, solve, differentiate, integrate, series, limits), a plotter,
+factorise, solve, differentiate, integrate, series, limits), a plotter (y = f(x) and any relation in x and y: circles, ellipses, hyperbolas, x = g(y)),
 revision notes (the AQA formulae booklet plus notes for every paper sat), and
 %d tools mapped section by section to two specifications:
 

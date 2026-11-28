@@ -4,7 +4,7 @@
 
 A calculator app for the fx-CG100 with 722 tools mapped section by section to A-level Maths (AQA 7357) and Further Maths (OCR B (MEI) H645).
 
-It runs in stock MicroPython 1.9.4 on the built-in `casioplot`. There is also an expression calculator with complex numbers, a CAS (simplify, expand, factorise, solve, differentiate, integrate, series, limits), a plotter, and revision notes: the AQA formulae booklet plus notes for every paper sat. The Further tools cover every H645 paper: Core Pure (Y420), Mechanics Major/Minor (Y421/Y431), Statistics Major/Minor (Y422/Y432), Modelling with Algorithms (Y433), Numerical Methods (Y434), Extra Pure (Y435) and Further Pure with Technology (Y436).
+It runs in stock MicroPython 1.9.4 on the built-in `casioplot`. There is also an expression calculator with complex numbers, a CAS (simplify, expand, factorise, solve, differentiate, integrate, series, limits), a plotter (y = f(x) and any relation in x and y: circles, ellipses, hyperbolas, x = g(y)), and revision notes: the AQA formulae booklet plus notes for every paper sat. The Further tools cover every H645 paper: Core Pure (Y420), Mechanics Major/Minor (Y421/Y431), Statistics Major/Minor (Y422/Y432), Modelling with Algorithms (Y433), Numerical Methods (Y434), Extra Pure (Y435) and Further Pure with Technology (Y436).
 
 ## Install
 

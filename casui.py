@@ -1597,14 +1597,69 @@ def solve_section():
             return
         _run_op(19, got[1], got[0])
 
+def _graph_eq(s):
+    # one equation -> ('y', g) for y = g(x) (or just g(x)), else ('rel', f) for f = 0.
+    # x^2+y^2=9, x=2, xy=1, (x-1)^2/4+y^2=1 ... are relations in x and y.
+    import caslex
+    import plot
+    if '=' not in s:
+        tree = caslex.parse(s)
+        if tree is None:
+            return None
+        return ('rel' if plot.has_var(tree, 'y') else 'y', tree)
+    l, r = s.split('=', 1)
+    if l.strip() == 'y' or r.strip() == 'y':
+        g = caslex.parse(r if l.strip() == 'y' else l)
+        if g is not None and not plot.has_var(g, 'y'):
+            return ('y', g)
+    tree = caslex.parse('(' + l + ')-(' + r + ')')
+    return None if tree is None else ('rel', tree)
+
+def _graph_read(s):
+    # editor text -> (kind, trees, title) for plot.run, or an error message
+    import casutil
+    eqs = []
+    for part in casutil.split_values(s):
+        q = _graph_eq(part)
+        if q is None:
+            return 'cannot read that'
+        eqs.append(q)
+    if not eqs:
+        return 'cannot read that'
+    rel = False
+    for q in eqs:
+        if q[0] == 'rel':
+            rel = True
+    if not rel and len(eqs) == 1:
+        return ('y', [eqs[0][1]], 'y = ' + s.strip() if '=' not in s else s.strip())
+    trees = []
+    for q in eqs:
+        t = q[1]
+        if q[0] == 'y':
+            t = ('-', ('v', 'y'), t)       # y = g(x) as y - g(x) = 0
+        try:
+            casutil.ev(t, 1.0, {'y': 1.0})
+        except ValueError as e:
+            if str(e).startswith('unknown'):
+                return str(e)
+        trees.append(t)
+    return ('implicit', trees, s.strip())
+
 def graph_section():
     busy()
     import plot
     while True:
-        got = _read('Graph', 'y = f(x)')
-        if got is None:
+        s = input_line('Graph', 'y = f(x) or relation in x y', '')
+        if s is None:
             return
-        plot.run([got[1]], -6.0, 6.0, 'y', 'y = ' + got[0])
+        got = _graph_read(s)
+        if isinstance(got, str):
+            flash(got)
+            continue
+        if got[0] == 'y':
+            plot.run(got[1], -6.0, 6.0, 'y', got[2])
+        else:
+            plot.run(got[1], -16.0, 16.0, 'implicit', got[2])
 
 # ---- sections ------------------------------------------------------------------------
 # Static index so a section grid shows without importing the (large) tool modules;

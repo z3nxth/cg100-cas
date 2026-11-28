@@ -1,4 +1,6 @@
 # Curve / point / bar plotter with pan, zoom and trace. One screen, no fills.
+# kinds: 'y' y=f(x), 'polar', 'param', 'points', 'lines', 'bars', and 'implicit' for
+# any relation f(x, y) = 0 (circles, ellipses, hyperbolas, x = g(y), ...).
 from casioplot import *
 import math
 import casui
@@ -48,9 +50,206 @@ def _py(st, y):
 NY = 192        # y = f(x) samples across the screen (every other pixel)
 _YC = [None, []]    # sample spacing, and per curve {index: y}; panning reuses them
 
+GX = 48         # implicit: grid cells across the screen; cells are square
+_IC = [None, []]    # cell size, and per equation {lattice key: f(x, y)}; panning reuses them
+_ENV = {'y': 0.0}
+# marching squares: for each corner pattern (bit 1 = a, 2 = b, 4 = c, 8 = d, set when
+# f >= 0; a bottom-left, b bottom-right, c top-right, d top-left) the cell edges the
+# curve joins, edges numbered 0 bottom, 1 right, 2 top, 3 left. 5 and 10 are saddles.
+_MS = {1: ((3, 0),), 2: ((0, 1),), 3: ((3, 1),), 4: ((1, 2),), 6: ((0, 2),),
+       7: ((3, 2),), 8: ((3, 2),), 9: ((0, 2),), 11: ((1, 2),), 12: ((3, 1),),
+       13: ((0, 1),), 14: ((3, 0),)}
+
+def has_var(n, name):
+    # does the expression tree mention this variable?
+    if n[0] == 'v':
+        return n[1] == name
+    for c in n[1:]:
+        if isinstance(c, tuple) and has_var(c, name):
+            return True
+    return False
+
+def _ewin(xlo, xhi, cy=0.0):
+    # a window with equal scale on both axes, so circles look round
+    hy = (xhi - xlo) / (W - 1.0) * (BOT - TOP) / 2.0
+    return [float(xlo), float(xhi), cy - hy, cy + hy]
+
+def _edge(e, I, J, a, b, c, d, h, pos):
+    # id of the curve's crossing on edge e of cell (I, J); its point is stored in pos
+    if e == 0:
+        k = (I * 100003 + J) * 2
+    elif e == 1:
+        k = ((I + 1) * 100003 + J) * 2 + 1
+    elif e == 2:
+        k = (I * 100003 + J + 1) * 2
+    else:
+        k = (I * 100003 + J) * 2 + 1
+    if k not in pos:
+        if e == 0:
+            t = a / (a - b)
+            pos[k] = ((I + t) * h, J * h)
+        elif e == 1:
+            t = b / (b - c)
+            pos[k] = ((I + 1) * h, (J + t) * h)
+        elif e == 2:
+            t = d / (d - c)
+            pos[k] = ((I + t) * h, (J + 1) * h)
+        else:
+            t = a / (a - d)
+            pos[k] = (I * h, (J + t) * h)
+    return k
+
+def _chains(segs, pos):
+    # join segments end to end: open pieces first, then closed loops
+    adj = {}
+    for s in segs:
+        a = s[0]
+        b = s[1]
+        if a in adj:
+            adj[a].append(b)
+        else:
+            adj[a] = [b]
+        if b in adj:
+            adj[b].append(a)
+        else:
+            adj[b] = [a]
+    used = {}
+    pts = []
+    for loops in (False, True):
+        for st in adj:
+            if st in used or (not loops and len(adj[st]) != 1):
+                continue
+            cur = st
+            used[cur] = 1
+            ch = [pos[cur]]
+            while True:
+                nxt = None
+                for q in adj[cur]:
+                    if q not in used:
+                        nxt = q
+                        break
+                if nxt is None:
+                    break
+                used[nxt] = 1
+                ch.append(pos[nxt])
+                cur = nxt
+            if loops and len(ch) > 2 and st in adj[cur]:
+                ch.append(ch[0])
+            pts.extend(ch)
+            pts.append(None)
+    if pts:
+        pts.pop()
+    return pts
+
+def _isamp(trees, st):
+    # f(x, y) = 0 by marching squares on the lattice of multiples of h. -> one point
+    # list per equation, None between separate pieces
+    h = (st[1] - st[0]) / GX
+    if _IC[0] is None or abs(_IC[0] - h) > 1e-12 * abs(h) or len(_IC[1]) != len(trees):
+        _IC[0] = h
+        _IC[1] = [{} for t in trees]
+    i0 = int(math.floor(st[0] / h))
+    j0 = int(math.floor(st[2] / h))
+    nx = GX + 2
+    ny = int((st[3] - st[2]) / h) + 2
+    out = []
+    n = 0
+    for tree in trees:
+        memo = _IC[1][n]
+        n += 1
+        if len(memo) > 4000:
+            memo.clear()
+        g = []
+        jj = 0
+        while jj <= ny:
+            y = (j0 + jj) * h
+            _ENV['y'] = y
+            row = []
+            ii = 0
+            while ii <= nx:
+                key = (i0 + ii) * 100003 + j0 + jj
+                if key in memo:
+                    v = memo[key]
+                else:
+                    v = casutil.evx(tree, (i0 + ii) * h, _ENV)
+                    memo[key] = v
+                row.append(v)
+                ii += 1
+            g.append(row)
+            jj += 1
+        segs = []
+        pos = {}
+        jj = 0
+        while jj < ny:
+            r0 = g[jj]
+            r1 = g[jj + 1]
+            ii = 0
+            while ii < nx:
+                a = r0[ii]
+                b = r0[ii + 1]
+                c = r1[ii + 1]
+                d = r1[ii]
+                ii += 1
+                if a is None or b is None or c is None or d is None:
+                    continue
+                m = (1 if a >= 0 else 0) | (2 if b >= 0 else 0) | (4 if c >= 0 else 0) | (8 if d >= 0 else 0)
+                if m == 0 or m == 15:
+                    continue
+                if m == 5 or m == 10:
+                    # saddle: the cell's centre says which corners join up
+                    mid = (a + b + c + d) >= 0
+                    if (m == 5) == mid:
+                        prs = ((0, 1), (3, 2))
+                    else:
+                        prs = ((3, 0), (1, 2))
+                else:
+                    prs = _MS[m]
+                for pr in prs:
+                    segs.append((_edge(pr[0], i0 + ii - 1, j0 + jj, a, b, c, d, h, pos),
+                                 _edge(pr[1], i0 + ii - 1, j0 + jj, a, b, c, d, h, pos)))
+            jj += 1
+        out.append(_chains(segs, pos))
+    return out
+
+def _frame(samps, st):
+    # implicit: 0 when no curve is in view; a new window when the curves lie wholly
+    # inside this one (fitted to them); None when they run off the edge
+    xs = []
+    ys = []
+    for pts in samps:
+        for p in pts:
+            if p is not None:
+                xs.append(p[0])
+                ys.append(p[1])
+    if not xs:
+        return 0
+    m = (st[1] - st[0]) / GX * 1.5
+    if min(xs) > st[0] + m and max(xs) < st[1] - m and min(ys) > st[2] + m and max(ys) < st[3] - m:
+        return list(_yrange(samps, 'implicit'))
+    return None
+
+def _skip(pts, i, d):
+    # trace on an implicit curve steps over the gaps between its pieces
+    n = len(pts)
+    if n == 0:
+        return 0
+    if i < 0:
+        i = 0
+    if i >= n:
+        i = n - 1
+    for s in (d, -d):
+        j = i
+        while 0 <= j < n and pts[j] is None:
+            j += s
+        if 0 <= j < n:
+            return j
+    return i
+
 def _samples(curves, kind, st):
     # -> list of point lists in world coords; None marks a break
     out = []
+    if kind == 'implicit':
+        return _isamp(curves, st)
     if kind == 'y':
         h = (st[1] - st[0]) / NY
         if _YC[0] is None or abs(_YC[0] - h) > 1e-12 * abs(h) or len(_YC[1]) != len(curves):
@@ -193,21 +392,54 @@ def _draw_bars(curves, st, c):
 def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
     if not curves:
         return
-    auto = (ylo is None)
-    st = [float(xlo), float(xhi), ylo, yhi]
+    fit = 0
+    if kind == 'implicit':
+        # first look wide for the curve, then frame it if it is closed
+        st = _ewin(xlo, xhi)
+        auto = False
+        fit = 3
+    else:
+        auto = (ylo is None)
+        st = [float(xlo), float(xhi), ylo, yhi]
     trace = False
     ti = 0
     tc = 0
     _YC[0] = None
+    _IC[0] = None
     samps = None
     have = None
+    blank = False
     while True:
-        want = (st[0], st[1]) if kind == 'y' else 0
+        if kind == 'implicit':
+            want = (st[0], st[1], st[2], st[3])
+        else:
+            want = (st[0], st[1]) if kind == 'y' else 0
         if want != have:
             draw_string(W - 50, 1, 'Busy', (235, 130, 30), 'medium')
             show_screen()
             samps = _samples(curves, kind, st)
             have = want
+            if fit:
+                fit -= 1
+                nw = _frame(samps, st)
+                if nw == 0:
+                    if fit:
+                        # nothing yet: look four times as far out
+                        hx = (st[1] - st[0]) * 2.0
+                        st = _ewin(-hx, hx)
+                        have = None
+                        continue
+                elif nw is not None:
+                    st = nw
+                    fit = 0
+                    have = None
+                    continue
+                fit = 0
+            if kind == 'implicit':
+                blank = True
+                for pts in samps:
+                    if pts:
+                        blank = False
         if auto:
             r = _yrange(samps, kind)
             if r is None:
@@ -225,15 +457,17 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
             for pts in samps:
                 _draw_curve(pts, st, COLS[i % len(COLS)], kind)
                 i += 1
-        head = title
+        head = 'no curve in view' if blank else title
         if trace:
             pts = samps[tc % len(samps)]
             if ti >= len(pts):
                 ti = len(pts) - 1
             if ti < 0:
                 ti = 0
-            p = pts[ti]
-            if p is None:
+            p = pts[ti] if pts else None
+            if not pts:
+                head = 'no curve in view'
+            elif p is None:
                 head = 'undefined here'
             else:
                 _mark(_px(st, p[0]), _py(st, p[1]), BLACK)
@@ -246,19 +480,30 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
         k = casui.wait_key()
         span = st[1] - st[0]
         if k == casui.EXITK:
+            _IC[0] = None
+            _IC[1] = []
             return
         if k == casui.OK or k == casui.EXE:
             trace = not trace
             if trace:
                 ti = len(samps[0]) // 2
+                if kind == 'implicit':
+                    ti = _skip(samps[0], ti, 1)
         elif trace:
-            step = len(samps[tc % len(samps)]) // 60 + 1
+            cur = samps[tc % len(samps)]
+            step = len(cur) // 60 + 1
             if k == casui.LEFT:
                 ti -= step
+                if kind == 'implicit':
+                    ti = _skip(cur, ti, -1)
             elif k == casui.RIGHT:
                 ti += step
+                if kind == 'implicit':
+                    ti = _skip(cur, ti, 1)
             elif k == casui.UP or k == casui.DOWN:
                 tc += 1
+                if kind == 'implicit':
+                    ti = _skip(samps[tc % len(samps)], ti, 1)
         elif k == casui.LEFT or k == casui.RIGHT:
             d = span / 4 if k == casui.RIGHT else -span / 4
             st[0] += d
@@ -284,5 +529,10 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
                 st[3] = cy + sy * f
                 auto = False
         elif k == casui.ZERO:
-            st = [float(xlo), float(xhi), ylo, yhi]
-            auto = (ylo is None)
+            if kind == 'implicit':
+                st = _ewin(xlo, xhi)
+                fit = 3
+                have = None
+            else:
+                st = [float(xlo), float(xhi), ylo, yhi]
+                auto = (ylo is None)
