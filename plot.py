@@ -12,6 +12,8 @@ BOT = 176
 COLS = [(40, 120, 220), (205, 60, 60), (30, 150, 60), (150, 60, 200)]
 GREY = (120, 120, 120)
 BLACK = (0, 0, 0)
+SHADE = (190, 210, 245)
+MARK = (235, 130, 30)
 
 def _line(x0, y0, x1, y1, c):
     dx = x1 - x0 if x1 >= x0 else x0 - x1
@@ -378,6 +380,38 @@ def _draw_curve(pts, st, c, kind):
                 set_pixel(x, y, c)
         prev = (x, y)
 
+def _overlay(ov, st):
+    # what the TOOLS menu found: the area for an integral, and marked points
+    if ov[1] is not None and ov[2] is not None:
+        tree = ov[2]
+        span = st[3] - st[2]
+        ya = _py(st, 0.0)
+        x0 = _px(st, ov[1][0])
+        x1 = _px(st, ov[1][1])
+        px = x0
+        while px <= x1 + 5:
+            c = SHADE
+            if px >= x1:
+                px = x1
+                c = BLACK
+            if 0 <= px < W:
+                yv = casutil.evx(tree, st[0] + px / (W - 1.0) * (st[1] - st[0]))
+                if yv is not None:
+                    if yv > st[3] + span:
+                        yv = st[3] + span
+                    elif yv < st[2] - span:
+                        yv = st[2] - span
+                    _line(px, ya, px, _py(st, yv), c)
+            if px == x1:
+                break
+            px += 6
+        yv = casutil.evx(tree, ov[1][0])
+        if yv is not None and st[2] - span < yv < st[3] + span:
+            _line(x0, ya, x0, _py(st, yv), BLACK)
+    for m in ov[0]:
+        if st[0] - 1e9 < m[0] < st[1] + 1e9 and abs(m[1]) < 1e9:
+            _mark(_px(st, m[0]), _py(st, m[1]), MARK)
+
 def _draw_bars(curves, st, c):
     for xlo, xhi, h in curves:
         x0 = _px(st, xlo)
@@ -409,6 +443,7 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
     samps = None
     have = None
     blank = False
+    ov = [[], None, None]       # marked points, shaded x range, its curve
     while True:
         if kind == 'implicit':
             want = (st[0], st[1], st[2], st[3])
@@ -457,6 +492,7 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
             for pts in samps:
                 _draw_curve(pts, st, COLS[i % len(COLS)], kind)
                 i += 1
+        _overlay(ov, st)
         head = 'no curve in view' if blank else title
         if trace:
             pts = samps[tc % len(samps)]
@@ -489,6 +525,10 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
                 ti = len(samps[0]) // 2
                 if kind == 'implicit':
                     ti = _skip(samps[0], ti, 1)
+        elif k == casui.TOOLS:
+            if kind == 'y' or kind == 'implicit':
+                import plotool
+                ov = plotool.run(kind, curves, tc, st, samps, ov)
         elif trace:
             cur = samps[tc % len(samps)]
             step = len(cur) // 60 + 1
@@ -529,6 +569,7 @@ def run(curves, xlo=-6.0, xhi=6.0, kind='y', title='', ylo=None, yhi=None):
                 st[3] = cy + sy * f
                 auto = False
         elif k == casui.ZERO:
+            ov = [[], None, None]
             if kind == 'implicit':
                 st = _ewin(xlo, xhi)
                 fit = 3

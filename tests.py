@@ -254,6 +254,91 @@ def plot_engine():
     check('has_var', plot.has_var(caslex.parse('sin(y)+x'), 'y') and
           not plot.has_var(caslex.parse('sin(x)+2'), 'y'))
 
+def plot_tools():
+    # the graph's TOOLS menu: values, intercepts, turning points, integrals, area
+    import math
+    import plotool
+    import casui
+    def text(lines):
+        return [l for l in lines if isinstance(l, str)]
+    def samp(trees, st):
+        plot._IC[0] = None
+        return plot._isamp(trees, st)
+    def close(a, b, tol=1e-6):
+        return abs(a - b) <= tol * (1.0 + abs(b))
+    cub = caslex.parse('x^3-3x')
+    l, m = plotool.y_at(cub, 2.0)
+    check('tool y at x', 'y = 2' in text(l) and m == [(2.0, 2)], l)
+    l, m = plotool.x_at(cub, 0.0)
+    check('tool x at y finds 3 roots', len(m) == 3 and close(m[2][0], math.sqrt(3.0), 1e-6), m)
+    l, m = plotool.x_at(caslex.parse('x^2'), 0.0)
+    check('tool x at y finds a touching root', len(m) == 1 and close(m[0][0], 0.0), m)
+    l, m = plotool.x_at(caslex.parse('x^2'), -1.0)
+    check('tool x at y: none', m == [])
+    l, m = plotool.intercepts(cub)
+    check('tool intercepts', len(m) == 4 and (0.0, 0.0) in m, m)
+    l, m = plotool.turns(cub)
+    check('tool turning points', len(m) == 2 and close(m[0][0], -1.0, 1e-5) and close(m[0][1], 2.0, 1e-5)
+          and close(m[1][1], -2.0, 1e-5) and '(-1, 2)  max' in text(l) and '(1, -2)  min' in text(l), l)
+    l, m = plotool.turns(caslex.parse('x^3'))
+    check('tool stationary inflection', '(0, 0)  stationary inflection' in text(l), l)
+    l, sh = plotool.integral(caslex.parse('x^2'), 0.0, 3.0)
+    check('tool integral', 'integral = 9' in text(l) and sh == (0.0, 3.0), l)
+    l, sh = plotool.integral(cub, -2.0, 2.0)
+    check('tool integral + area below axis', 'integral = 0' in text(l) and 'area = 5' in text(l), l)
+    l, sh = plotool.integral(caslex.parse('sin(x)'), 0.0, 3.14159265358979)
+    check('tool integral of sin', 'integral = 2' in text(l), l)
+
+    circ = caslex.parse('(x-3)^2+(y+2)^2-16')
+    st = plot._ewin(-16.0, 16.0)
+    ch = samp([circ], st)[0]
+    l, m = plotool.im_y_at(circ, 3.0)
+    check('tool implicit y at x', len(m) == 2 and close(m[0][1], -6.0, 1e-5) and close(m[1][1], 2.0, 1e-5), m)
+    l, m = plotool.im_y_at(circ, 7.0)
+    check('tool implicit y at a tangent', len(m) == 1 and close(m[0][1], -2.0, 1e-5), m)
+    l, m = plotool.im_y_at(circ, 9.0)
+    check('tool implicit y at x: none', m == [])
+    l, m = plotool.im_x_at(circ, -2.0)
+    check('tool implicit x at y', len(m) == 2 and close(m[0][0], -1.0, 1e-5) and close(m[1][0], 7.0, 1e-5), m)
+    l, m = plotool.im_turns(circ, ch, st)
+    pts = sorted([(round(p[0], 6), round(p[1], 6)) for p in m])
+    check('tool implicit turning points', pts == [(-1.0, -2.0), (3.0, -6.0), (3.0, 2.0), (7.0, -2.0)], pts)
+    check('tool implicit turning labels', '(3, 2)  max' in text(l) and '(3, -6)  min' in text(l)
+          and '(7, -2)  rightmost' in text(l), l)
+    l, m = plotool.im_area(circ, ch)
+    t = text(l)
+    check('tool circle area', 'area = 50.3' in t and 'perimeter = 25.1' in t and 'centre (3, -2)' in t, t)
+    ell = caslex.parse('x^2/9+y^2/4-1')
+    l, m = plotool.im_area(ell, samp([ell], st)[0])
+    check('tool ellipse area and centre', 'area = 18.8' in text(l) and 'centre (0, 0)' in text(l), text(l))
+    dia = caslex.parse('abs(x)+abs(y)-1')
+    w3 = plot._ewin(-3.0, 3.0)
+    l, m = plotool.im_area(dia, samp([dia], w3)[0])
+    check('tool diamond area is exact', 'area = 2' in text(l) and 'perimeter = 5.66' in text(l), text(l))
+    l, m = plotool.im_turns(dia, samp([dia], w3)[0], w3)
+    check('tool diamond corners', len(m) == 4, m)
+    hyp = caslex.parse('x*y-1')
+    hc = samp([hyp], st)[0]
+    check('tool hyperbola: no turning points', plotool.im_turns(hyp, hc, st)[1] == [])
+    check('tool hyperbola: no closed curve', plotool.im_area(hyp, hc)[1] == [])
+    hl = caslex.parse('y-3')
+    check('tool horizontal line: no turning points', plotool.im_turns(hl, samp([hl], st)[0], st)[1] == [])
+
+    # the menu itself, with scripted choices and inputs
+    shown = []
+    picks = [3, 4, -1]
+    asks = [[1.0, 2.0]]
+    om, oa, orr = casui.menu, casutil.ask, casui.result
+    casui.menu = lambda *a, **k: picks.pop(0)
+    casutil.ask = lambda *a, **k: asks.pop(0) if asks else None
+    casui.result = lambda label, head, lines: shown.append((label, head, lines))
+    try:
+        ov = plotool.run('y', [cub], 0, [-4.0, 4.0, -4.0, 4.0], [[]], [[], None, None])
+    finally:
+        casui.menu, casutil.ask, casui.result = om, oa, orr
+    check('tool menu: turning points then integral', [x[0] for x in shown] == ['turning points', 'integral a..b'], shown)
+    check('tool menu overlay', ov[1] == (1.0, 2.0) and ov[2] == cub and ov[0] == [], ov)
+
 if __name__ == '__main__':
     only = [a for a in sys.argv[1:] if a != '--pending']
     if '--pending' in sys.argv:
@@ -269,6 +354,7 @@ if __name__ == '__main__':
     engine()
     cas_engine()
     plot_engine()
+    plot_tools()
     for mname in (only or MODULES):
         module_cases(mname)
     for f in FAILS:

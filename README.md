@@ -62,6 +62,7 @@ Answers are exact when the maths is exact (`1/2`, `2sqrt(3)`, `pi/4`, `2-3i`) an
 | arrows | pan |
 | + / - | zoom |
 | OK | trace (left/right move, up/down switch curve) |
+| TOOLS | y at x, x at y, intercepts, turning points, integral a..b (shaded, with the area under the axis counted positive). On a relation in x and y: y at x, x at y, turning points (max, min, left, right) and the area, perimeter and centre of a closed curve. Works on the curve picked in trace |
 | 0 | reset |
 
 </details>

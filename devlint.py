@@ -5,7 +5,7 @@ import sys
 DEVICE_FILES = [
     "maths.py", "module.py", "font.py", "casui.py", "nat.py", "casutil.py", "caslex.py", "caseng.py",
     "casrender.py", "cascalc.py", "caspoly.py", "casalg.py", "cassolve.py",
-    "plot.py", "tex.py", "texg.py",
+    "plot.py", "plotool.py", "tex.py", "texg.py",
     "notesui.py", "notes_ix.py", "tn_fb.py", "tn_mp1.py", "tn_mp2.py", "tn_mp3.py", "tn_ms.py", "tn_mm.py",
     "tn_cp1.py", "tn_cp2.py", "tn_cp3.py", "tn_st1.py", "tn_st2.py", "tn_xp.py",
     "tables.py",
